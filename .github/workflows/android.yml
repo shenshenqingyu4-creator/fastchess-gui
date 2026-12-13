@@ -66,6 +66,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging "$APK"
           unzip -l "$APK" | grep -E 'lib/arm64-v8a/libmain.so'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libSDL3.so'
           mkdir -p dist
           cp "$APK" dist/fastchess-gui-android-arm64-debug.apk
 
