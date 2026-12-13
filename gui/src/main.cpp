@@ -13,7 +13,7 @@
 
 #include <SDL3/SDL.h>
 
-#ifdef __ANDROID__
+#if defined(ANDROID) || defined(__ANDROID__)
 #    include <SDL3/SDL_main.h>
 #endif
 
