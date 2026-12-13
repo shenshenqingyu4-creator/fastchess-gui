@@ -349,7 +349,9 @@ if(FCG_BUILD_GUI)
     # ImPlot instantiates every plot function for every numeric type unless told otherwise.
     target_compile_definitions(imgui_lib PUBLIC "IMPLOT_CUSTOM_NUMERIC_TYPES=(float)(double)" IMGUI_DISABLE_DEMO_WINDOWS)
     if(ANDROID)
-        target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-shared)
+        # The OpenGL3 backend is compiled into imgui_lib even when Android uses SDL's renderer fallback.
+        # Resolve its GLES entry points from the system OpenGL ES 2/3 library.
+        target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-shared GLESv2)
     else()
         target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-static)
     endif()
