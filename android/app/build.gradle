@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId 'org.fastchess.gui'
-        minSdk 23
+        minSdk 28
         targetSdk 35
         versionCode 1
         versionName '0.6.17-android'
@@ -19,7 +19,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments '-DANDROID_PLATFORM=android-23',
+                arguments '-DANDROID_PLATFORM=android-28',
                           '-DANDROID_STL=c++_static',
                           '-DFCG_ANDROID=ON',
                           '-DFCG_BUILD_TESTS=OFF',
