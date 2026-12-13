@@ -678,7 +678,11 @@ int run(const Args& args, int argc, char** argv) {
 
 }  // namespace
 
+#if defined(ANDROID) || defined(__ANDROID__)
+int SDL_main(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
 #ifdef _WIN32
     // The engines inherit it: one missing a DLL (MSVCR100.dll) or crashing fails at once, instead of waiting on a
     // system error box until someone clicks it.

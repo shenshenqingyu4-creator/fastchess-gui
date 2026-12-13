@@ -351,7 +351,7 @@ if(FCG_BUILD_GUI)
     if(ANDROID)
         # The OpenGL3 backend is compiled into imgui_lib even when Android uses SDL's renderer fallback.
         # Resolve its GLES entry points from the system OpenGL ES 2/3 library.
-        target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-shared GLESv2)
+        target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-shared GLESv3)
     else()
         target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-static)
     endif()
