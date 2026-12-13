@@ -13,6 +13,10 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef __ANDROID__
+#    include <SDL3/SDL_main.h>
+#endif
+
 #ifdef _WIN32
 #    include <fcntl.h>
 #    include <io.h>
