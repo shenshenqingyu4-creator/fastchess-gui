@@ -3,7 +3,8 @@ plugins {
 }
 
 android {
-    namespace 'org.fastchess.gui'
+    // SDLActivity belongs to org.libsdl.app and refers to its generated R class.
+    namespace 'org.libsdl.app'
     compileSdk 35
     ndkVersion '28.2.13676358'
 
