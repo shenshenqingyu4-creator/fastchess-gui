@@ -660,8 +660,13 @@ int run(const Args& args, int argc, char** argv) {
             fcg::render::drawViewports();  // windows dragged out of the main one
             fcg::render::present();
 
-            // About 30 frames per second is plenty, and leaves the CPU to the engines; 60 while a 3D board turns.
-            const auto target = std::chrono::milliseconds(app.wantsSmoothFrames() ? 16 : 33);
+            // Use 60 FPS while the user is interacting, including dragging with touch or a mouse.
+            // Keep the lighter 30 FPS cadence when idle so the tournament engines retain CPU time.
+            const ImGuiIO& io = ImGui::GetIO();
+            const bool pointerActive = io.MouseDown[0] || io.MouseDown[1] ||
+                                       io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f;
+            const bool interactionActive = pointerActive || ImGui::IsAnyItemActive();
+            const auto target = std::chrono::milliseconds(app.wantsSmoothFrames() || interactionActive ? 16 : 33);
             const auto spent  = std::chrono::steady_clock::now() - frame_start;
             if (spent < target) std::this_thread::sleep_for(target - spent);
         }
