@@ -282,14 +282,14 @@ SDL_Window* open(const char* title, int width, int height, SDL_WindowFlags flags
     if (!software && openGl(title, width, height, flags, gl_why)) return g.window;
 #endif
     if (openSdl(title, width, height, flags, software, sdl_why)) {
-#ifndef __ANDROID__
+#if !defined(ANDROID) && !defined(__ANDROID__)
         if (!software)
             g.fallback = trf("OpenGL 3.2 cannot be used ({}): the window is drawn by SDL's renderer.", gl_why);
 #endif
         return g.window;
     }
     // Asked for, the software driver failed: OpenGL then, rather than no window until the setting is changed.
-#ifndef __ANDROID__
+#if !defined(ANDROID) && !defined(__ANDROID__)
     if (software && openGl(title, width, height, flags, gl_why)) {
         g.fallback = trf("The software renderer cannot be used ({}): the window is drawn with OpenGL.", sdl_why);
         return g.window;
