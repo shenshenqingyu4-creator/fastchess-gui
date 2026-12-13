@@ -32,7 +32,8 @@
 #  define HAVE_SYS_UN_H
 #  define HAVE_POLL
 #  define HAVE_O_NONBLOCK
-#  ifdef __linux__
+#  if defined(__linux__) && !defined(__ANDROID__)
+/* glibc and other Linux libcs provide explicit_bzero; Android Bionic does not. */
 #    define HAVE_EXPLICIT_BZERO
 #  endif
 #endif
