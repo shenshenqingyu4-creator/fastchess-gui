@@ -143,11 +143,13 @@ if(GIT_FOUND)
 endif()
 
 # The upstream command line tool, built from the same core library.
-add_executable(fastchess ${FC_APP}/src/main.cpp)
-target_link_libraries(fastchess PRIVATE fastchess_core)
-set_target_properties(fastchess PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-if(WIN32)
-    target_link_options(fastchess PRIVATE -static -static-libgcc -static-libstdc++)
+if(NOT ANDROID)
+    add_executable(fastchess ${FC_APP}/src/main.cpp)
+    target_link_libraries(fastchess PRIVATE fastchess_core)
+    set_target_properties(fastchess PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    if(WIN32)
+        target_link_options(fastchess PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -524,10 +526,17 @@ if(FCG_BUILD_GUI)
     endif()
 
     # On macOS an application bundle, fastchess-gui.app.
-    add_executable(fastchess-gui WIN32 MACOSX_BUNDLE ${CMAKE_CURRENT_SOURCE_DIR}/gui/src/main.cpp
-                   ${FCG_PLATFORM_SOURCES})
-    target_link_libraries(fastchess-gui PRIVATE fcg_lib)
-    if(WIN32)
+    if(ANDROID)
+        # SDL's Android Activity loads libmain.so; keep the native entry point in that library.
+        add_library(main SHARED ${CMAKE_CURRENT_SOURCE_DIR}/gui/src/main.cpp)
+        target_link_libraries(main PRIVATE fcg_lib)
+        set_target_properties(main PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    else()
+        add_executable(fastchess-gui WIN32 MACOSX_BUNDLE ${CMAKE_CURRENT_SOURCE_DIR}/gui/src/main.cpp
+                       ${FCG_PLATFORM_SOURCES})
+        target_link_libraries(fastchess-gui PRIVATE fcg_lib)
+    endif()
+    if(WIN32 AND NOT ANDROID)
         target_link_options(fastchess-gui PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
     if(APPLE)
