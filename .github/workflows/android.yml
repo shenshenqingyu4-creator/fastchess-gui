@@ -46,7 +46,6 @@ jobs:
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v3
         with:
-          # The action's default "tools" package was removed from Google's repository.
           packages: 'platform-tools'
 
       - name: Install Android toolchain
@@ -62,6 +61,10 @@ jobs:
           mkdir -p android/app/src/main/java android/app/src/main/res
           cp -R "$RUNNER_TEMP/SDL/android-project/app/src/main/java/." android/app/src/main/java/
           cp -R "$RUNNER_TEMP/SDL/android-project/app/src/main/res/." android/app/src/main/res/
+          # SDL resources are copied after checkout, so explicitly restore our launcher icon last.
+          find android/app/src/main/res -type f \( -name 'ic_launcher.*' -o -name 'ic_launcher_round.*' \) -delete
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          git show "$GITHUB_SHA:android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" > android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -72,11 +75,15 @@ jobs:
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Verify APK and native library
+      - name: Verify APK, launcher label, icon and native libraries
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging "$APK"
+          BADGING="$("$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING"
+          echo "$BADGING" | grep -F "application-label:'chess'"
+          echo "$BADGING" | grep -F "application-icon"
+          unzip -l "$APK" | grep -E 'res/mipmap-xxxhdpi-v4/ic_launcher\.png'
           unzip -l "$APK" | grep -E 'lib/arm64-v8a/libmain.so'
           unzip -l "$APK" | grep -E 'lib/arm64-v8a/libSDL3.so'
           mkdir -p dist
