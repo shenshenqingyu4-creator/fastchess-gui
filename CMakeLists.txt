@@ -350,7 +350,7 @@ if(FCG_BUILD_GUI)
     target_compile_definitions(imgui_lib PUBLIC "IMPLOT_CUSTOM_NUMERIC_TYPES=(float)(double)" IMGUI_DISABLE_DEMO_WINDOWS)
     if(ANDROID)
         # The OpenGL3 backend is compiled into imgui_lib even when Android uses SDL's renderer fallback.
-        # Resolve its GLES entry points from the system OpenGL ES 2/3 library.
+        # Resolve its OpenGL ES 3 entry points from the system GLESv3 library.
         target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-shared GLESv3)
     else()
         target_link_libraries(imgui_lib PUBLIC SDL3::SDL3-static)

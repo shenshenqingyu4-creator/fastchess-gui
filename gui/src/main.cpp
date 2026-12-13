@@ -15,6 +15,7 @@
 
 #if defined(ANDROID) || defined(__ANDROID__)
 #    include <SDL3/SDL_main.h>
+#    undef main  // Prevent SDL's macro from renaming unrelated functions such as fcg::relay::main.
 #endif
 
 #ifdef _WIN32
