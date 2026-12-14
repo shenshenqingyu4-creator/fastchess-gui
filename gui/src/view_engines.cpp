@@ -204,9 +204,14 @@ void App::queueChecks(const std::vector<std::string>& names) {
 }
 
 void App::addEngine(const std::string& path) {
+    const auto resolved = resolveEnginePath(path);
+    if (resolved.empty()) {
+        Console::instance().add(TR("Could not import the selected engine. Please select the executable file again."), true);
+        return;
+    }
     EngineEntry entry;
-    entry.cmd  = path;
-    entry.name = uniqueEngineName(fs::path(path).stem().string(), -1);
+    entry.cmd  = resolved;
+    entry.name = uniqueEngineName(fs::path(resolved).stem().string(), -1);
 
     engines_.push_back(std::move(entry));
     selected_engine_ = static_cast<int>(engines_.size()) - 1;
@@ -216,6 +221,23 @@ void App::addEngine(const std::string& path) {
 }
 
 void App::refreshPrograms() {
+#ifdef __ANDROID__
+    // Migrate legacy entries that stored a SAF URI instead of an executable path.
+    bool migrated_uri = false;
+    for (auto& engine : engines_) {
+        if (engine.cmd.rfind("content://", 0) != 0) continue;
+        const auto resolved = resolveEnginePath(engine.cmd);
+        if (resolved.empty()) continue;
+        engine.cmd = resolved;
+        engine.program = {};
+        engine.program_state = ProgramState::Unknown;
+        engine.check_ok = 0;
+        engine.check_message.clear();
+        engine.check_report.clear();
+        migrated_uri = true;
+    }
+    if (migrated_uri) storage_.saveEngines(engines_);
+#endif
     // The engines on machines: their programs' SHA-256 there, in the background.
     {
         std::vector<std::string> remote;

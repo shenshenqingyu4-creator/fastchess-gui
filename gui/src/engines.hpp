@@ -20,6 +20,9 @@ inline constexpr std::chrono::milliseconds ENGINE_STARTUP_TIME = std::chrono::se
 // engine lists of Windows programs write their accents in. JSON files take only UTF-8.
 [[nodiscard]] std::string toUtf8(std::string text);
 
+// Resolves Android Storage Access Framework URIs to executable app-private files.
+[[nodiscard]] std::string resolveEnginePath(const std::string& path);
+
 // Parses "option name <n> type <t> [default <d>] [min <a>] [max <b>] [var <v>]...".
 [[nodiscard]] std::optional<UciOptionInfo> parseUciOption(std::string_view line);
 

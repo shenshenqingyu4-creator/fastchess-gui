@@ -28,6 +28,46 @@
 
 namespace fcg {
 
+std::string resolveEnginePath(const std::string& path) {
+#ifdef __ANDROID__
+    if (path.rfind("content://", 0) == 0) {
+        JNIEnv* env = SDL_GetAndroidJNIEnv();
+        jobject activity = SDL_GetAndroidActivity();
+        if (!env || !activity) return {};
+        jclass activity_class = env->GetObjectClass(activity);
+        if (!activity_class) return {};
+        jmethodID import_method = env->GetMethodID(activity_class, "importEngineFromUri",
+                                                   "(Ljava/lang/String;)Ljava/lang/String;");
+        if (!import_method) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(activity_class);
+            return {};
+        }
+        jstring uri = env->NewStringUTF(path.c_str());
+        if (!uri) {
+            env->DeleteLocalRef(activity_class);
+            return {};
+        }
+        auto result = static_cast<jstring>(env->CallObjectMethod(activity, import_method, uri));
+        env->DeleteLocalRef(uri);
+        env->DeleteLocalRef(activity_class);
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+            if (result) env->DeleteLocalRef(result);
+            return {};
+        }
+        if (!result) return {};
+        const char* chars = env->GetStringUTFChars(result, nullptr);
+        std::string resolved = chars ? chars : "";
+        if (chars) env->ReleaseStringUTFChars(result, chars);
+        env->DeleteLocalRef(result);
+        return resolved;
+    }
+#endif
+    return path;
+}
+
 namespace {
 
 bool isKeyword(std::string_view token) {

@@ -1455,7 +1455,13 @@ void App::handleDialogs() {
                 break;
             case Dialogs::Purpose::EngineCommand:
                 if (selected_engine_ >= 0 && selected_engine_ < static_cast<int>(engines_.size())) {
-                    engines_[selected_engine_].cmd = path;
+                    const auto resolved = resolveEnginePath(path);
+                    if (resolved.empty()) {
+                        Console::instance().add(TR("Could not import the selected engine. Please select the executable file again."), true);
+                        break;
+                    }
+                    engines_[selected_engine_].cmd = resolved;
+                    engines_[selected_engine_].program = {};
                     refreshProgram(engines_[selected_engine_]);
                     storage_.saveEngines(engines_);
                     startProbe(selected_engine_);

@@ -208,6 +208,10 @@ void loadFonts(float size) {
 
 #ifdef _WIN32
     const char* symbol_fonts[] = {"C:\\Windows\\Fonts\\seguisym.ttf", "C:\\Windows\\Fonts\\segoeui.ttf"};
+#elif defined(__ANDROID__)
+    const char* symbol_fonts[] = {"/system/fonts/NotoSansCJK-Regular.ttc",
+                                  "/system/fonts/NotoSansSC-Regular.otf",
+                                  "/system/fonts/NotoSansCJKsc-Regular.otf"};
 #elif defined(__APPLE__)
     const char* symbol_fonts[] = {"/System/Library/Fonts/Apple Symbols.ttf",
                                   "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
@@ -225,7 +229,12 @@ void loadFonts(float size) {
             if (!fs::is_regular_file(path, ec)) continue;
             ImFontConfig config;
             config.MergeMode = true;
+#ifdef __ANDROID__
+            const ImWchar* ranges = ImGui::GetIO().Fonts->GetGlyphRangesChineseSimplifiedCommon();
+            if (ImGui::GetIO().Fonts->AddFontFromFileTTF(path, size, &config, ranges)) break;
+#else
             if (ImGui::GetIO().Fonts->AddFontFromFileTTF(path, size, &config)) break;
+#endif
         }
     };
 
