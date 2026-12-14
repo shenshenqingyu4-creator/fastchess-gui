@@ -77,8 +77,11 @@ public class ChessActivity extends SDLActivity {
                 temporary.delete();
                 return null;
             }
-            Os.chmod(destination.getAbsolutePath(), 0700);
-            if (!destination.setExecutable(true, true) || !destination.canExecute()) return null;
+            // Android 10+ enforces W^X for dynamically executed code: an app-private
+            // file must not remain writable when it is executed. Keep the imported engine
+            // readable/executable by this app, but remove its write bit after the copy.
+            Os.chmod(destination.getAbsolutePath(), 0500);
+            if (!destination.canExecute()) return null;
             return destination.getAbsolutePath();
         } catch (Exception exception) {
             android.util.Log.e("FastChess", "Could not import engine from " + uriText, exception);
