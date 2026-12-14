@@ -67,19 +67,24 @@ public class ChessActivity extends SDLActivity {
                         documentId.substring(documentId.lastIndexOf('/') + 1);
             }
 
-            // Never use a provider-supplied name as a path. A unique suffix also
-            // prevents importing a second engine with the same display name from
-            // silently replacing an engine that is already configured.
+            // Never use a provider-supplied name as a path. Keep the original
+            // filename (including any extension) because some engines locate
+            // companion NNUE files by their exact names in the working directory.
             name = name.replaceAll("[^A-Za-z0-9._-]", "_");
             if (name.isEmpty() || name.equals(".") || name.equals("..")) name = "engine";
-            name = name + "-" + UUID.randomUUID().toString();
 
             File directory = new File(getFilesDir(), "engines");
             if (!directory.exists() && !directory.mkdirs()) {
                 throw new java.io.IOException("Could not create private engine directory");
             }
-            destination = new File(directory, name);
-            temporary = new File(directory, name + ".part");
+            // Isolate every import without changing the executable's basename or
+            // extension. This also gives companion assets a predictable location.
+            File engineDirectory = new File(directory, UUID.randomUUID().toString());
+            if (!engineDirectory.mkdirs()) {
+                throw new java.io.IOException("Could not create private engine subdirectory");
+            }
+            destination = new File(engineDirectory, name);
+            temporary = new File(engineDirectory, name + ".part");
 
             input = getContentResolver().openInputStream(uri);
             if (input == null) throw new java.io.IOException("The selected document could not be opened");
