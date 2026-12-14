@@ -142,6 +142,10 @@ void EngineProcess::readLoop() {
         if (!alive) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
+    // Preserve the real process termination reason in the GUI console. A closed
+    // stdout pipe alone does not tell whether exec failed, the engine exited, or it
+    // was terminated by a signal.
+    push(Line::Kind::Note, fmt::format("Process status: {}", process.exitDescription()));
     {
         std::lock_guard lock(mutex_);
         ended_ = true;
