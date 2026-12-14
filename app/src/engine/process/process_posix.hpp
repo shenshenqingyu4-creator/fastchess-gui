@@ -158,6 +158,12 @@ class Process : public IProcess {
         startup_error_ = false;
         exit_code_.reset();
         capture_err_ = Logger::should_log_ || capture_stderr;
+#    ifdef __ANDROID__
+        // Android engine binaries often fail before writing any UCI output (for example,
+        // because of an ELF/linker/runtime issue). Always capture stderr so the engine
+        // probe can show the actual startup diagnostic instead of only "The engine ended".
+        capture_err_ = true;
+#    endif
         err_open_    = capture_err_;
 
 #    ifdef NO_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR
