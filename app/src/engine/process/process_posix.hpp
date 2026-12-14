@@ -218,6 +218,23 @@ class Process : public IProcess {
     // The operating system's id of the process, 0 before it started.
     [[nodiscard]] int64_t pid() const noexcept { return is_initalized_ && !startup_error_ ? process_pid_ : 0; }
 
+    // A human-readable status for a process whose output has ended. Reap it without
+    // blocking: closing stdout is not, by itself, proof that the process has exited.
+    [[nodiscard]] std::string exitDescription() {
+        if (!is_initalized_ || startup_error_) return "process was not started";
+        if (!exit_code_) {
+            int status = 0;
+            pid_t result;
+            do {
+                result = waitpid(process_pid_, &status, WNOHANG);
+            } while (result < 0 && errno == EINTR);
+            if (result == 0) return "stdout closed while process is still running";
+            if (result < 0) return std::string("waitpid failed: ") + std::strerror(errno);
+            exit_code_ = status;
+        }
+        return signalToString(*exit_code_);
+    }
+
     Result alive() noexcept override {
         assert(is_initalized_);
 
