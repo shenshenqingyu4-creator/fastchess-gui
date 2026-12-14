@@ -221,23 +221,6 @@ void App::addEngine(const std::string& path) {
 }
 
 void App::refreshPrograms() {
-#ifdef __ANDROID__
-    // Migrate legacy entries that stored a SAF URI instead of an executable path.
-    bool migrated_uri = false;
-    for (auto& engine : engines_) {
-        if (engine.cmd.rfind("content://", 0) != 0) continue;
-        const auto resolved = resolveEnginePath(engine.cmd);
-        if (resolved.empty()) continue;
-        engine.cmd = resolved;
-        engine.program = {};
-        engine.program_state = ProgramState::Unknown;
-        engine.check_ok = 0;
-        engine.check_message.clear();
-        engine.check_report.clear();
-        migrated_uri = true;
-    }
-    if (migrated_uri) storage_.saveEngines(engines_);
-#endif
     // The engines on machines: their programs' SHA-256 there, in the background.
     {
         std::vector<std::string> remote;
