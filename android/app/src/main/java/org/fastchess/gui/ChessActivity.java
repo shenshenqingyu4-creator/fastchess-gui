@@ -131,8 +131,13 @@ public class ChessActivity extends SDLActivity {
     private static boolean isArm64Elf(File file) {
         try (InputStream in = new java.io.FileInputStream(file)) {
             byte[] h = new byte[20];
-            int n = in.read(h);
-            return n == h.length && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
+            int offset = 0;
+            while (offset < h.length) {
+                int n = in.read(h, offset, h.length - offset);
+                if (n < 0) return false;
+                offset += n;
+            }
+            return h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
                     && h[4] == 2 && h[5] == 1
                     && (h[18] & 0xff) == 183 && h[19] == 0;
         } catch (Exception ignored) {
@@ -162,6 +167,7 @@ public class ChessActivity extends SDLActivity {
                 int type = header[156] & 0xff;
                 if (size < 0 || size > 256L * 1024L * 1024L || totalExpanded + size > 512L * 1024L * 1024L)
                     throw new IOException("TAR expanded size exceeds the import limit");
+                totalExpanded += size;
 
                 // Extract regular files only. Links and special files are deliberately ignored.
                 if ((type == 0 || type == '0') && !name.isEmpty()
@@ -180,7 +186,6 @@ public class ChessActivity extends SDLActivity {
                             copyExactly(gzip, file, size);
                             file.getFD().sync();
                         }
-                        totalExpanded += size;
                         if (isArm64Elf(out)) candidates.add(out);
                     } else {
                         skipExactly(gzip, size);
