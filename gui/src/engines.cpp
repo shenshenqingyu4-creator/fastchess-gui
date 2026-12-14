@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
+#include <fstream>
+#include <cstdint>
 #include <set>
 #include <sstream>
 
@@ -66,6 +68,78 @@ std::string resolveEnginePath(const std::string& path) {
     }
 #endif
     return path;
+}
+
+
+std::string validateEngineBinary(const std::string& path) {
+#ifdef __ANDROID__
+    // Android accepts native AArch64 ELF executables. A desktop Linux ARM64
+    // binary can share the CPU architecture but still require glibc's loader.
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return "the imported file cannot be opened from app-private storage";
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size < 64) return "the file is not a complete 64-bit ELF executable";
+
+    unsigned char h[64]{};
+    file.read(reinterpret_cast<char*>(h), sizeof(h));
+    if (file.gcount() != static_cast<std::streamsize>(sizeof(h)) ||
+        h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F')
+        return "the selected file is not an ELF executable; select the extracted engine binary, not an archive";
+    if (h[4] != 2 || h[5] != 1)
+        return "the ELF file is not 64-bit little-endian";
+    const auto u16 = [](const unsigned char* p) -> std::uint16_t {
+        return static_cast<std::uint16_t>(p[0]) |
+               static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[1]) << 8);
+    };
+    const auto u32 = [](const unsigned char* p) -> std::uint32_t {
+        return static_cast<std::uint32_t>(p[0]) |
+               (static_cast<std::uint32_t>(p[1]) << 8) |
+               (static_cast<std::uint32_t>(p[2]) << 16) |
+               (static_cast<std::uint32_t>(p[3]) << 24);
+    };
+    const auto u64 = [&](const unsigned char* p) -> std::uint64_t {
+        return static_cast<std::uint64_t>(u32(p)) |
+               (static_cast<std::uint64_t>(u32(p + 4)) << 32);
+    };
+    if (u16(h + 18) != 183)
+        return "the ELF architecture is not AArch64/ARM64";
+
+    const std::uint64_t phoff = u64(h + 32);
+    const std::uint16_t phentsize = u16(h + 54);
+    const std::uint16_t phnum = u16(h + 56);
+    if (phnum && (phentsize < 56 || phoff > size ||
+                  static_cast<std::uint64_t>(phnum) > (size - phoff) / phentsize))
+        return "the ELF program-header table is malformed";
+
+    for (std::uint16_t i = 0; i < phnum; ++i) {
+        const std::uint64_t off = phoff + static_cast<std::uint64_t>(i) * phentsize;
+        unsigned char ph[56]{};
+        file.seekg(static_cast<std::streamoff>(off));
+        file.read(reinterpret_cast<char*>(ph), sizeof(ph));
+        if (file.gcount() != static_cast<std::streamsize>(sizeof(ph)))
+            return "the ELF program-header table is truncated";
+        if (u32(ph) != 3) continue; // PT_INTERP
+        const std::uint64_t interp_off = u64(ph + 8);
+        const std::uint64_t interp_size = u64(ph + 32);
+        if (!interp_size || interp_size > 256 || interp_off > size || interp_size > size - interp_off)
+            return "the ELF interpreter entry is malformed";
+        std::string interpreter(static_cast<std::size_t>(interp_size), '\0');
+        file.seekg(static_cast<std::streamoff>(interp_off));
+        file.read(interpreter.data(), static_cast<std::streamsize>(interpreter.size()));
+        if (file.gcount() != static_cast<std::streamsize>(interpreter.size()))
+            return "the ELF interpreter entry is truncated";
+        if (!interpreter.empty() && interpreter.back() == '\0') interpreter.pop_back();
+        if (interpreter != "/system/bin/linker64")
+            return "the binary targets a non-Android runtime (ELF interpreter: " + interpreter + ")";
+        return {};
+    }
+    // Static AArch64 ELF binaries need no dynamic interpreter.
+    return {};
+#else
+    (void)path;
+    return {};
+#endif
 }
 
 namespace {
