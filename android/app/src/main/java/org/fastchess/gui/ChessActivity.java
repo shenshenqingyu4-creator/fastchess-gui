@@ -46,6 +46,7 @@ public class ChessActivity extends SDLActivity {
         if (uriText == null || !(uriText.startsWith("content://") || uriText.startsWith("file://"))) return null;
 
         InputStream raw = null;
+        File extraction = null;
         try {
             Uri uri = Uri.parse(uriText);
             String documentId = DocumentsContract.isDocumentUri(this, uri)
@@ -55,10 +56,10 @@ public class ChessActivity extends SDLActivity {
             if (name.isEmpty() || name.equals(".") || name.equals("..")) name = "engine";
 
             File directory = new File(getFilesDir(), "engines");
-            if (!directory.exists() && !directory.mkdirs()) return null;
+            if (!directory.exists() && !directory.mkdirs()) return "ERROR: cannot create private engine directory";
 
             raw = getContentResolver().openInputStream(uri);
-            if (raw == null) return null;
+            if (raw == null) return "ERROR: Android could not open the selected file";
             BufferedInputStream input = new BufferedInputStream(raw);
             input.mark(8);
             int b0 = input.read();
@@ -67,12 +68,12 @@ public class ChessActivity extends SDLActivity {
 
             File result;
             if (b0 == 0x1f && b1 == 0x8b) {
-                File extraction = new File(directory, "import-" + Long.toHexString(System.nanoTime()));
-                if (!extraction.mkdirs()) return null;
+                extraction = new File(directory, "import-" + Long.toHexString(System.nanoTime()));
+                if (!extraction.mkdirs()) return "ERROR: cannot create private extraction directory";
                 result = extractTarGz(input, extraction);
                 if (result == null) {
                     deleteTree(extraction);
-                    return null;
+                    return "ERROR: archive contains no Android ARM64 executable";
                 }
             } else {
                 File destination = new File(directory, "engine-" + Long.toHexString(System.nanoTime()));
@@ -80,17 +81,20 @@ public class ChessActivity extends SDLActivity {
                 copyLimited(input, new FileOutputStream(temporary), 256L * 1024L * 1024L);
                 if (!temporary.renameTo(destination)) {
                     temporary.delete();
-                    return null;
+                    return "ERROR: cannot finalize imported engine file";
                 }
                 result = destination;
             }
 
             Os.chmod(result.getAbsolutePath(), 0500);
-            if (!result.isFile() || !result.canRead() || !result.canExecute()) return null;
+            if (!result.isFile() || !result.canRead() || !result.canExecute())
+                return "ERROR: imported executable is not readable and executable";
             return result.getAbsolutePath();
         } catch (Exception exception) {
             android.util.Log.e("FastChess", "Could not import engine from " + uriText, exception);
-            return null;
+            if (extraction != null) deleteTree(extraction);
+            String detail = exception.getMessage();
+            return "ERROR: " + (detail == null ? exception.getClass().getSimpleName() : detail);
         } finally {
             try { if (raw != null) raw.close(); } catch (Exception ignored) {}
         }
