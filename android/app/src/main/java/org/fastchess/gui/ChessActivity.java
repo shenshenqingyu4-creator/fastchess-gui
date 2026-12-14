@@ -7,6 +7,12 @@ import android.system.Os;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.GZIPInputStream;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
@@ -32,16 +38,14 @@ public class ChessActivity extends SDLActivity {
     }
 
     /**
-     * Copies an engine selected through Android's Storage Access Framework into
-     * this app's private, executable storage. Native code cannot exec a content:// URI.
-     *
-     * @return an absolute filesystem path, or null if the import failed.
+     * Imports either a raw Android ARM64 ELF executable or a .tar.gz package
+     * selected through the Storage Access Framework. Archives are extracted
+     * privately and the actual ELF executable is returned to native code.
      */
     public String importEngineFromUri(String uriText) {
         if (uriText == null || !uriText.startsWith("content://")) return null;
 
-        InputStream input = null;
-        FileOutputStream output = null;
+        InputStream raw = null;
         try {
             Uri uri = Uri.parse(uriText);
             String documentId = DocumentsContract.isDocumentUri(this, uri)
@@ -52,44 +56,195 @@ public class ChessActivity extends SDLActivity {
 
             File directory = new File(getFilesDir(), "engines");
             if (!directory.exists() && !directory.mkdirs()) return null;
-            File destination = new File(directory, name);
-            File temporary = new File(directory, name + ".part");
 
-            input = getContentResolver().openInputStream(uri);
-            if (input == null) return null;
-            output = new FileOutputStream(temporary, false);
-            byte[] buffer = new byte[65536];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                output.write(buffer, 0, count);
-            }
-            output.getFD().sync();
-            output.close();
-            output = null;
-            input.close();
-            input = null;
+            raw = getContentResolver().openInputStream(uri);
+            if (raw == null) return null;
+            BufferedInputStream input = new BufferedInputStream(raw);
+            input.mark(8);
+            int b0 = input.read();
+            int b1 = input.read();
+            input.reset();
 
-            if (destination.exists() && !destination.delete()) {
-                temporary.delete();
-                return null;
+            File result;
+            if (b0 == 0x1f && b1 == 0x8b) {
+                File extraction = new File(directory, "import-" + Long.toHexString(System.nanoTime()));
+                if (!extraction.mkdirs()) return null;
+                result = extractTarGz(input, extraction);
+                if (result == null) {
+                    deleteTree(extraction);
+                    return null;
+                }
+            } else {
+                File destination = new File(directory, "engine-" + Long.toHexString(System.nanoTime()));
+                File temporary = new File(directory, destination.getName() + ".part");
+                copyLimited(input, new FileOutputStream(temporary), 256L * 1024L * 1024L);
+                if (!temporary.renameTo(destination)) {
+                    temporary.delete();
+                    return null;
+                }
+                result = destination;
             }
-            if (!temporary.renameTo(destination)) {
-                temporary.delete();
-                return null;
-            }
-            // Android 10+ enforces W^X for dynamically executed code: an app-private
-            // file must not remain writable when it is executed. Keep the imported engine
-            // readable/executable by this app, but remove its write bit after the copy.
-            Os.chmod(destination.getAbsolutePath(), 0500);
-            if (!destination.canExecute()) return null;
-            return destination.getAbsolutePath();
+
+            Os.chmod(result.getAbsolutePath(), 0500);
+            if (!result.isFile() || !result.canRead() || !result.canExecute()) return null;
+            return result.getAbsolutePath();
         } catch (Exception exception) {
             android.util.Log.e("FastChess", "Could not import engine from " + uriText, exception);
             return null;
         } finally {
-            try { if (input != null) input.close(); } catch (Exception ignored) {}
-            try { if (output != null) output.close(); } catch (Exception ignored) {}
+            try { if (raw != null) raw.close(); } catch (Exception ignored) {}
         }
+    }
+
+    private static void copyLimited(InputStream input, FileOutputStream output, long limit) throws IOException {
+        try (FileOutputStream out = output) {
+            byte[] buffer = new byte[65536];
+            long total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > limit) throw new IOException("Selected engine file exceeds the import limit");
+                out.write(buffer, 0, count);
+            }
+            out.getFD().sync();
+        }
+    }
+
+    private static long tarOctal(byte[] header, int offset, int length) throws IOException {
+        long value = 0;
+        int end = offset + length;
+        int i = offset;
+        while (i < end && (header[i] == 0 || header[i] == ' ')) i++;
+        for (; i < end && header[i] >= '0' && header[i] <= '7'; i++) {
+            if (value > (Long.MAX_VALUE - 7) / 8) throw new IOException("Invalid TAR entry size");
+            value = value * 8 + (header[i] - '0');
+        }
+        return value;
+    }
+
+    private static String tarString(byte[] header, int offset, int length) {
+        int end = offset;
+        while (end < offset + length && header[end] != 0) end++;
+        return new String(header, offset, end - offset, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static boolean isArm64Elf(File file) {
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            byte[] h = new byte[20];
+            int n = in.read(h);
+            return n == h.length && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
+                    && h[4] == 2 && h[5] == 1
+                    && (h[18] & 0xff) == 183 && h[19] == 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static File extractTarGz(InputStream source, File root) throws IOException {
+        List<File> candidates = new ArrayList<>();
+        long totalExpanded = 0;
+        int entries = 0;
+        try (GZIPInputStream gzip = new GZIPInputStream(source)) {
+            byte[] header = new byte[512];
+            while (true) {
+                readFullyOrEof(gzip, header);
+                boolean zero = true;
+                for (byte b : header) if (b != 0) { zero = false; break; }
+                if (zero) break;
+                if (++entries > 4096) throw new IOException("TAR contains too many entries");
+
+                String name = tarString(header, 0, 100);
+                String prefix = tarString(header, 345, 155);
+                if (!prefix.isEmpty()) name = prefix + "/" + name;
+                name = name.replace('\\', '/');
+                while (name.startsWith("./")) name = name.substring(2);
+                long size = tarOctal(header, 124, 12);
+                int type = header[156] & 0xff;
+                if (size < 0 || size > 256L * 1024L * 1024L || totalExpanded + size > 512L * 1024L * 1024L)
+                    throw new IOException("TAR expanded size exceeds the import limit");
+
+                // Extract regular files only. Links and special files are deliberately ignored.
+                if ((type == 0 || type == '0') && !name.isEmpty()
+                        && !name.startsWith("/") && !name.matches("^[A-Za-z]:.*")) {
+                    boolean safe = true;
+                    for (String part : name.split("/")) if (part.equals("..")) safe = false;
+                    if (safe) {
+                        File out = new File(root, name);
+                        String rootPath = root.getCanonicalPath() + File.separator;
+                        String outPath = out.getCanonicalPath();
+                        if (!outPath.startsWith(rootPath)) throw new IOException("Unsafe TAR path");
+                        File parent = out.getParentFile();
+                        if (parent != null && !parent.exists() && !parent.mkdirs())
+                            throw new IOException("Cannot create extracted engine directory");
+                        try (FileOutputStream file = new FileOutputStream(out)) {
+                            copyExactly(gzip, file, size);
+                            file.getFD().sync();
+                        }
+                        totalExpanded += size;
+                        if (isArm64Elf(out)) candidates.add(out);
+                    } else {
+                        skipExactly(gzip, size);
+                    }
+                } else {
+                    skipExactly(gzip, size);
+                }
+                long padding = (512 - (size % 512)) % 512;
+                skipExactly(gzip, padding);
+            }
+        }
+        if (candidates.isEmpty()) throw new IOException("Archive contains no AArch64 ELF executable");
+        // Prefer a binary explicitly named stockfish when an archive contains helper executables too.
+        File best = candidates.get(0);
+        for (File candidate : candidates) {
+            if (candidate.getName().toLowerCase(java.util.Locale.ROOT).contains("stockfish")) {
+                best = candidate;
+                break;
+            }
+        }
+        return best;
+    }
+
+    private static void readFullyOrEof(InputStream in, byte[] buffer) throws IOException {
+        int offset = 0;
+        while (offset < buffer.length) {
+            int n = in.read(buffer, offset, buffer.length - offset);
+            if (n < 0) {
+                if (offset == 0) return;
+                throw new IOException("Truncated TAR header");
+            }
+            offset += n;
+        }
+    }
+
+    private static void copyExactly(InputStream in, FileOutputStream out, long length) throws IOException {
+        byte[] buffer = new byte[65536];
+        long remaining = length;
+        while (remaining > 0) {
+            int n = in.read(buffer, 0, (int)Math.min(buffer.length, remaining));
+            if (n < 0) throw new IOException("Truncated TAR file");
+            out.write(buffer, 0, n);
+            remaining -= n;
+        }
+    }
+
+    private static void skipExactly(InputStream in, long length) throws IOException {
+        long remaining = length;
+        while (remaining > 0) {
+            long n = in.skip(remaining);
+            if (n <= 0) {
+                if (in.read() < 0) throw new IOException("Truncated TAR archive");
+                n = 1;
+            }
+            remaining -= n;
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) deleteTree(child);
+        }
+        file.delete();
     }
 
     private void hideSystemBars() {
