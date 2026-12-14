@@ -147,7 +147,7 @@ public class ChessActivity extends SDLActivity {
         try (GZIPInputStream gzip = new GZIPInputStream(source)) {
             byte[] header = new byte[512];
             while (true) {
-                readFullyOrEof(gzip, header);
+                if (!readFullyOrEof(gzip, header)) break;
                 boolean zero = true;
                 for (byte b : header) if (b != 0) { zero = false; break; }
                 if (zero) break;
@@ -204,16 +204,17 @@ public class ChessActivity extends SDLActivity {
         return best;
     }
 
-    private static void readFullyOrEof(InputStream in, byte[] buffer) throws IOException {
+    private static boolean readFullyOrEof(InputStream in, byte[] buffer) throws IOException {
         int offset = 0;
         while (offset < buffer.length) {
             int n = in.read(buffer, offset, buffer.length - offset);
             if (n < 0) {
-                if (offset == 0) return;
+                if (offset == 0) return false;
                 throw new IOException("Truncated TAR header");
             }
             offset += n;
         }
+        return true;
     }
 
     private static void copyExactly(InputStream in, FileOutputStream out, long length) throws IOException {
