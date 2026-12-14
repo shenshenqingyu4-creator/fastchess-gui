@@ -1,4 +1,5 @@
 name: Android ARM64 APK
+# Rebuild after Android startup stability changes.
 
 on:
   workflow_dispatch:
