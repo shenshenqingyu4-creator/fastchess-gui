@@ -32,7 +32,7 @@ namespace fcg {
 
 std::string resolveEnginePath(const std::string& path) {
 #ifdef __ANDROID__
-    if (path.rfind("content://", 0) == 0) {
+    if (path.rfind("content://", 0) == 0 || path.rfind("file://", 0) == 0) {
         JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
         jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
         if (!env || !activity) return {};
