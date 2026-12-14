@@ -21,7 +21,6 @@ android {
             cmake {
                 arguments '-DANDROID_PLATFORM=android-34',
                           '-DANDROID_STL=c++_static',
-                          '-DFCG_ANDROID=ON',
                           '-DFCG_BUILD_TESTS=OFF',
                           '-DFCG_FUZZ=OFF',
                           '-DFCG_CCACHE=OFF'
