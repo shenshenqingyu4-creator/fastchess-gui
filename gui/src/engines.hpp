@@ -23,6 +23,9 @@ inline constexpr std::chrono::milliseconds ENGINE_STARTUP_TIME = std::chrono::se
 // Resolves Android Storage Access Framework URIs to executable app-private files.
 [[nodiscard]] std::string resolveEnginePath(const std::string& path);
 
+// Android-only preflight: validates the imported executable ABI and dynamic linker.
+[[nodiscard]] std::string validateEngineBinary(const std::string& path);
+
 // Parses "option name <n> type <t> [default <d>] [min <a>] [max <b>] [var <v>]...".
 [[nodiscard]] std::optional<UciOptionInfo> parseUciOption(std::string_view line);
 
