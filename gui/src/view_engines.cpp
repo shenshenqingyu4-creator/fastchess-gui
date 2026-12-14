@@ -209,6 +209,10 @@ void App::addEngine(const std::string& path) {
         Console::instance().add(TR("Could not import the selected engine. Please select the executable file again."), true);
         return;
     }
+    if (const auto diagnostic = validateEngineBinary(resolved); !diagnostic.empty()) {
+        Console::instance().add(trf("Cannot use the selected engine: {}", diagnostic), true);
+        return;
+    }
     EngineEntry entry;
     entry.cmd  = resolved;
     entry.name = uniqueEngineName(fs::path(resolved).stem().string(), -1);
