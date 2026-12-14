@@ -24,6 +24,7 @@
 #ifdef __ANDROID__
 #    include <SDL3/SDL_system.h>
 #    include <jni.h>
+#    include <unistd.h>
 #endif
 
 namespace fcg {
@@ -31,23 +32,34 @@ namespace fcg {
 std::string resolveEnginePath(const std::string& path) {
 #ifdef __ANDROID__
     if (path.rfind("content://", 0) == 0) {
+        // SDL supplies the current Android Activity and its JNI environment.
+        // Resolve the SAF URI on the UI Activity into an app-private executable file.
         JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
         jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
         if (!env || !activity) return {};
+
         jclass activity_class = env->GetObjectClass(activity);
-        if (!activity_class) return {};
-        jmethodID import_method = env->GetMethodID(activity_class, "importEngineFromUri",
-                                                   "(Ljava/lang/String;)Ljava/lang/String;");
-        if (!import_method) {
+        if (!activity_class) {
             if (env->ExceptionCheck()) env->ExceptionClear();
+            return {};
+        }
+
+        jmethodID import_method = env->GetMethodID(
+            activity_class, "importEngineFromUri", "(Ljava/lang/String;)Ljava/lang/String;");
+        if (!import_method || env->ExceptionCheck()) {
+            env->ExceptionClear();
             env->DeleteLocalRef(activity_class);
             return {};
         }
+
         jstring uri = env->NewStringUTF(path.c_str());
-        if (!uri) {
+        if (!uri || env->ExceptionCheck()) {
+            env->ExceptionClear();
+            if (uri) env->DeleteLocalRef(uri);
             env->DeleteLocalRef(activity_class);
             return {};
         }
+
         auto result = static_cast<jstring>(env->CallObjectMethod(activity, import_method, uri));
         env->DeleteLocalRef(uri);
         env->DeleteLocalRef(activity_class);
@@ -58,10 +70,25 @@ std::string resolveEnginePath(const std::string& path) {
             return {};
         }
         if (!result) return {};
+
         const char* chars = env->GetStringUTFChars(result, nullptr);
-        std::string resolved = chars ? chars : "";
-        if (chars) env->ReleaseStringUTFChars(result, chars);
+        if (!chars || env->ExceptionCheck()) {
+            env->ExceptionClear();
+            if (chars) env->ReleaseStringUTFChars(result, chars);
+            env->DeleteLocalRef(result);
+            return {};
+        }
+        std::string resolved(chars);
+        env->ReleaseStringUTFChars(result, chars);
         env->DeleteLocalRef(result);
+
+        // Fail here, with a controlled import error, rather than letting the process
+        // layer later report a misleading generic "program not found".
+        std::error_code ec;
+        if (resolved.empty() || !std::filesystem::is_regular_file(resolved, ec) ||
+            ec || ::access(resolved.c_str(), R_OK | X_OK) != 0) {
+            return {};
+        }
         return resolved;
     }
 #endif

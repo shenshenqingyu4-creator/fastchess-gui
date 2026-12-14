@@ -1,12 +1,15 @@
 package org.fastchess.gui;
 
 import android.os.Bundle;
+import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.system.Os;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.UUID;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
@@ -42,21 +45,44 @@ public class ChessActivity extends SDLActivity {
 
         InputStream input = null;
         FileOutputStream output = null;
+        File temporary = null;
+        File destination = null;
         try {
             Uri uri = Uri.parse(uriText);
-            String documentId = DocumentsContract.isDocumentUri(this, uri)
-                    ? DocumentsContract.getDocumentId(uri) : uri.getLastPathSegment();
-            String name = documentId == null ? "engine" : documentId.substring(documentId.lastIndexOf('/') + 1);
+
+            // Prefer the provider's display name. Document IDs are provider-specific
+            // (for example "msf:1234") and are not reliable filenames.
+            String name = null;
+            try (Cursor cursor = getContentResolver().query(uri,
+                    new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (column >= 0) name = cursor.getString(column);
+                }
+            }
+            if (name == null || name.trim().isEmpty()) {
+                String documentId = DocumentsContract.isDocumentUri(this, uri)
+                        ? DocumentsContract.getDocumentId(uri) : uri.getLastPathSegment();
+                name = documentId == null ? "engine" :
+                        documentId.substring(documentId.lastIndexOf('/') + 1);
+            }
+
+            // Never use a provider-supplied name as a path. A unique suffix also
+            // prevents importing a second engine with the same display name from
+            // silently replacing an engine that is already configured.
             name = name.replaceAll("[^A-Za-z0-9._-]", "_");
             if (name.isEmpty() || name.equals(".") || name.equals("..")) name = "engine";
+            name = name + "-" + UUID.randomUUID().toString();
 
             File directory = new File(getFilesDir(), "engines");
-            if (!directory.exists() && !directory.mkdirs()) return null;
-            File destination = new File(directory, name);
-            File temporary = new File(directory, name + ".part");
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw new java.io.IOException("Could not create private engine directory");
+            }
+            destination = new File(directory, name);
+            temporary = new File(directory, name + ".part");
 
             input = getContentResolver().openInputStream(uri);
-            if (input == null) return null;
+            if (input == null) throw new java.io.IOException("The selected document could not be opened");
             output = new FileOutputStream(temporary, false);
             byte[] buffer = new byte[65536];
             int count;
@@ -69,22 +95,24 @@ public class ChessActivity extends SDLActivity {
             input.close();
             input = null;
 
-            if (destination.exists() && !destination.delete()) {
-                temporary.delete();
-                return null;
+            if (temporary.length() <= 0) {
+                throw new java.io.IOException("The selected engine file is empty");
             }
             if (!temporary.renameTo(destination)) {
-                temporary.delete();
-                return null;
+                throw new java.io.IOException("Could not move the imported engine into private storage");
             }
-            // Android 10+ enforces W^X for dynamically executed code: an app-private
-            // file must not remain writable when it is executed. Keep the imported engine
-            // readable/executable by this app, but remove its write bit after the copy.
+
+            // Android's W^X policy requires dynamically executed files to be
+            // non-writable. The app retains read/execute access only.
             Os.chmod(destination.getAbsolutePath(), 0500);
-            if (!destination.canExecute()) return null;
+            if (!destination.isFile() || !destination.canRead() || !destination.canExecute()) {
+                throw new java.io.IOException("The imported file is not readable and executable");
+            }
             return destination.getAbsolutePath();
         } catch (Exception exception) {
             android.util.Log.e("FastChess", "Could not import engine from " + uriText, exception);
+            if (temporary != null && temporary.exists()) temporary.delete();
+            if (destination != null && destination.exists()) destination.delete();
             return null;
         } finally {
             try { if (input != null) input.close(); } catch (Exception ignored) {}
