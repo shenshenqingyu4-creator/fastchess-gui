@@ -43,7 +43,8 @@ public class ChessActivity extends SDLActivity {
      * privately and the actual ELF executable is returned to native code.
      */
     public String importEngineFromUri(String uriText) {
-        if (uriText == null || !(uriText.startsWith("content://") || uriText.startsWith("file://"))) return null;
+        if (uriText == null || !(uriText.startsWith("content://") || uriText.startsWith("file://")))
+            return "ERROR: unsupported engine URI scheme";
 
         InputStream raw = null;
         File extraction = null;
