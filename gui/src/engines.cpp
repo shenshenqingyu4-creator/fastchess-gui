@@ -86,8 +86,11 @@ std::string validateEngineBinary(const std::string& path) {
     if (file.gcount() != static_cast<std::streamsize>(sizeof(h)) ||
         h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F')
         return "the selected file is not an ELF executable; select the extracted engine binary, not an archive";
-    if (h[4] != 2 || h[5] != 1)
-        return "the ELF file is not 64-bit little-endian";
+    if (h[4] != 2 || h[5] != 1 || h[6] != 1)
+        return "the ELF file is not a valid 64-bit little-endian executable";
+    // ET_EXEC and PIE/shared-object ET_DYN are executable; ET_REL object files are not.
+    if (!((h[16] == 2 || h[16] == 3) && h[17] == 0))
+        return "the ELF file is not an executable or PIE binary";
     const auto u16 = [](const unsigned char* p) -> std::uint16_t {
         return static_cast<std::uint16_t>(p[0]) |
                static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[1]) << 8);
@@ -130,7 +133,8 @@ std::string validateEngineBinary(const std::string& path) {
         if (file.gcount() != static_cast<std::streamsize>(interpreter.size()))
             return "the ELF interpreter entry is truncated";
         if (!interpreter.empty() && interpreter.back() == '\0') interpreter.pop_back();
-        if (interpreter != "/system/bin/linker64")
+        if (interpreter != "/system/bin/linker64" &&
+            interpreter != "/apex/com.android.runtime/bin/linker64")
             return "the binary targets a non-Android runtime (ELF interpreter: " + interpreter + ")";
         return {};
     }
