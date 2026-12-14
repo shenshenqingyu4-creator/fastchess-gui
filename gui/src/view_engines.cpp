@@ -211,6 +211,12 @@ void App::addEngine(const std::string& path) {
     }
     EngineEntry entry;
     entry.cmd  = resolved;
+#ifdef __ANDROID__
+    // Keep the engine's private import directory as its working directory.
+    // Engines that load NNUE networks or other companion files by relative path
+    // must resolve them beside the executable, not from the app process CWD.
+    entry.dir = fs::path(resolved).parent_path().string();
+#endif
     entry.name = uniqueEngineName(fs::path(resolved).stem().string(), -1);
 
     engines_.push_back(std::move(entry));
