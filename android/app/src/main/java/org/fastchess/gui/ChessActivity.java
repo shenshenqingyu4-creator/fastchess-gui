@@ -43,7 +43,7 @@ public class ChessActivity extends SDLActivity {
      * privately and the actual ELF executable is returned to native code.
      */
     public String importEngineFromUri(String uriText) {
-        if (uriText == null || !uriText.startsWith("content://")) return null;
+        if (uriText == null || !(uriText.startsWith("content://") || uriText.startsWith("file://"))) return null;
 
         InputStream raw = null;
         try {
