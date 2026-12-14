@@ -205,6 +205,10 @@ void App::queueChecks(const std::vector<std::string>& names) {
 
 void App::addEngine(const std::string& path) {
     const auto resolved = resolveEnginePath(path);
+    if (resolved.rfind("ERROR: ", 0) == 0) {
+        Console::instance().add(resolved.substr(7), true);
+        return;
+    }
     if (resolved.empty()) {
         Console::instance().add(TR("Could not import the selected engine. Please select the executable file again."), true);
         return;
